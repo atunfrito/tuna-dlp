@@ -232,6 +232,8 @@ const es = {
 
   // --- errores
   "fallo.privado": "youtube dice que es privado. si no lo es, se ha puesto tonto: prueba a actualizar yt-dlp en ajustes.",
+  "fallo.limite": "youtube está limitando las peticiones. espera un rato y vuelve a intentarlo; si sigue, usa las cookies de tu navegador en ajustes.",
+  "cola.sinSubs": "sin subtítulos: youtube los está limitando",
   "fallo.ver": "ver detalles",
   "fallo.ocultar": "ocultar detalles",
 };
@@ -453,6 +455,8 @@ const en = {
   "aviso.bandeja_texto": "downloads keep going. to quit completely, right-click my icon.",
 
   "fallo.privado": "youtube says it's private. if it isn't, youtube's acting up: try updating yt-dlp in settings.",
+  "fallo.limite": "youtube is limiting requests. wait a while and try again; if it keeps happening, use your browser's cookies in settings.",
+  "cola.sinSubs": "no subtitles: youtube is limiting them",
   "fallo.ver": "show details",
   "fallo.ocultar": "hide details",
 };

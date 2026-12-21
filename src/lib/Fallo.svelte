@@ -7,6 +7,7 @@
 
   const FRASES = [
     [/private video|video is private/i, "fallo.privado"],
+    [/HTTP Error 429|Too Many Requests/i, "fallo.limite"],
   ];
   const frase = $derived(FRASES.find(([patron]) => patron.test(error))?.[1]);
   const texto = $derived(tError(error));

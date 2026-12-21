@@ -19,7 +19,7 @@ use std::{
 };
 use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
 use windows_sys::Win32::{
     Foundation::POINT,
@@ -52,7 +52,7 @@ pub fn crear(app: &AppHandle, tema: &str) -> tauri::Result<()> {
     app.manage(Bandeja(Mutex::new(Estado { tema: tema.into(), ..Default::default() })));
 
     let inicio = json!({ "ajustes": { "tema": tema }, "rutas": {}, "menu": true });
-    let menu = WebviewWindowBuilder::new(app, "menu", WebviewUrl::default())
+    let menu = crate::nueva_ventana(app, "menu")
         .title("tuna-dlp")
         .inner_size(ANCHO, ALTO)
         .decorations(false)

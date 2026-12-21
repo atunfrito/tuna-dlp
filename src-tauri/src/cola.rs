@@ -31,7 +31,7 @@ enum Evento {
     Titulo { id: u32, titulo: String, miniatura: Option<String> },
     Progreso { id: u32, bajado: Option<f64>, total: Option<f64>, velocidad: Option<f64>, eta: Option<f64> },
     Proceso { id: u32, paso: String },
-    Fin { id: u32, ok: bool, ruta: Option<String>, tamano: Option<u64>, formato: Option<String>, error: String },
+    Fin { id: u32, ok: bool, ruta: Option<String>, tamano: Option<u64>, formato: Option<String>, error: String, sin_subs: bool },
 }
 
 // Plantillas con marcas propias para separar lo nuestro del resto de la salida.
@@ -215,9 +215,23 @@ pub async fn iniciar(
             (Some(r), true) => registrar(&app, &format!("[{id}] hecho: {r}")),
             (None, true) => registrar(&app, &format!("[{id}] hecho")),
         }
-        let _ = app.emit("cola", Evento::Fin { id, ok, ruta, tamano, formato, error });
+        // Bajó, pero YouTube no dio los subtítulos (con --ignore-errors queda en aviso).
+        let sin_subs = ok && String::from_utf8_lossy(&stderr).contains("Unable to download video subtitles");
+        if sin_subs {
+            registrar(&app, &format!("[{id}] sin subtítulos: {}", subtitulos_fallidos(&stderr)));
+        }
+        let _ = app.emit("cola", Evento::Fin { id, ok, ruta, tamano, formato, error, sin_subs });
     });
     Ok(())
+}
+
+/// Las líneas de yt-dlp sobre subtítulos que no pudo bajar, para el registro.
+fn subtitulos_fallidos(stderr: &[u8]) -> String {
+    String::from_utf8_lossy(stderr)
+        .lines()
+        .filter(|l| l.contains("Unable to download video subtitles"))
+        .collect::<Vec<_>>()
+        .join(" | ")
 }
 
 /// Corta con ffmpeg cada archivo bajado (varios si era una lista).

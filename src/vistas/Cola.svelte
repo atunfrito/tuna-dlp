@@ -23,7 +23,7 @@
   const pct = (d) => (d.total ? Math.min(100, (d.bajado / d.total) * 100) : 0);
 
   function meta(d) {
-    if (d.estado === "done") return [t("estado.done"), tam(d.tamano), d.que].filter(Boolean).join(" · ");
+    if (d.estado === "done") return [t("estado.done"), tam(d.tamano), d.que, d.sinSubs && t("cola.sinSubs")].filter(Boolean).join(" · ");
     if (d.estado === "proc") {
       return d.paso === "Merger" ? t("cola.uniendo") : t("cola.procesando");
     }

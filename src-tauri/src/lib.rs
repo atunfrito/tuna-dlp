@@ -17,8 +17,9 @@ use std::{
     collections::HashMap,
     fs,
     os::windows::process::CommandExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::OnceLock,
 };
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
@@ -29,12 +30,89 @@ pub(crate) fn err(e: impl ToString) -> String {
     e.to_string()
 }
 
+/// Dónde guarda la app sus cosas: `datos` (yt-dlp y ffmpeg, historial,
+/// suscripciones, registros) y `config` (ajustes.json).
+#[derive(Debug, Clone, PartialEq)]
+struct Carpetas {
+    datos: PathBuf,
+    config: PathBuf,
+    /// La portable con su carpeta propia: también la caché de WebView2 va ahí.
+    propia: bool,
+}
+
+static CARPETAS: OnceLock<Carpetas> = OnceLock::new();
+
+/// Carpeta de la portable junto al .exe.
+const CARPETA_PORTABLE: &str = "tuna-dlp-data";
+
+fn carpetas(app: &AppHandle) -> Result<&'static Carpetas, String> {
+    if let Some(c) = CARPETAS.get() {
+        return Ok(c);
+    }
+    let datos = app.path().app_local_data_dir().map_err(err)?;
+    let config = app.path().app_config_dir().map_err(err)?;
+    let exe = std::env::current_exe().ok();
+    Ok(CARPETAS.get_or_init(|| elegir_carpetas(exe.as_deref(), datos, config)))
+}
+
+/// Si en estas carpetas hay algo del usuario (no cuentan yt-dlp y ffmpeg, que
+/// se vuelven a sacar solos, ni la caché de WebView2).
+fn hay_datos(datos: &Path, config: &Path) -> bool {
+    config.join("ajustes.json").is_file()
+        || ["historial.json", "descargados.txt"].iter().any(|n| datos.join(n).is_file())
+        || datos.join("suscripciones").is_dir()
+}
+
+fn se_puede_escribir(dir: &Path) -> bool {
+    if fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let prueba = dir.join(".tuna-prueba");
+    let ok = fs::File::create_new(&prueba).is_ok();
+    let _ = fs::remove_file(&prueba);
+    ok
+}
+
+/// La instalada (con uninstall.exe al lado) usa AppData como siempre. La
+/// portable, `tuna-dlp-data` junto al .exe, salvo que ya tuviera datos en
+/// AppData de antes (así no se pierden el historial, las suscripciones ni los
+/// ajustes) o que no se pueda escribir junto al .exe (Archivos de programa).
+fn elegir_carpetas(exe: Option<&Path>, datos: PathBuf, config: PathBuf) -> Carpetas {
+    let de_siempre = Carpetas { datos, config, propia: false };
+    let Some(dir) = exe.and_then(Path::parent) else { return de_siempre };
+    if dir.join("uninstall.exe").is_file() {
+        return de_siempre;
+    }
+    let propia = dir.join(CARPETA_PORTABLE);
+    let usar_propia = if hay_datos(&propia, &propia) {
+        se_puede_escribir(&propia)
+    } else {
+        !hay_datos(&de_siempre.datos, &de_siempre.config) && se_puede_escribir(&propia)
+    };
+    if usar_propia {
+        Carpetas { datos: propia.clone(), config: propia, propia: true }
+    } else {
+        de_siempre
+    }
+}
+
+/// Toda ventana nueva pasa por aquí. La portable con carpeta propia guarda también
+/// la caché de WebView2 en ella, y WebView2 exige que todas las ventanas de la app
+/// usen la misma carpeta: si una difiere, no la crea (la principal se quedaba oculta).
+pub(crate) fn nueva_ventana<'a>(app: &'a AppHandle, etiqueta: &str) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let ventana = WebviewWindowBuilder::new(app, etiqueta, WebviewUrl::default());
+    match carpetas(app) {
+        Ok(c) if c.propia => ventana.data_directory(c.datos.join("EBWebView")),
+        _ => ventana,
+    }
+}
+
 pub(crate) fn datos_app(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path().app_local_data_dir().map_err(err)
+    Ok(carpetas(app)?.datos.clone())
 }
 
 fn archivo_ajustes(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(err)?.join("ajustes.json"))
+    Ok(carpetas(app)?.config.join("ajustes.json"))
 }
 
 /// yt-dlp listo para lanzar: sin ventana de consola y con la salida en UTF-8.
@@ -275,7 +353,7 @@ pub fn run() {
 
             // Al arrancar con Windows empieza escondida en la bandeja.
             let escondida_al_empezar = std::env::args().any(|a| a == inicio::EN_BANDEJA);
-            let ventana = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+            let ventana = nueva_ventana(&handle, "main")
                 .visible(!escondida_al_empezar)
                 .title("tuna-dlp")
                 .inner_size(1180.0, 760.0)
@@ -339,4 +417,85 @@ pub fn run() {
                 cola::cancelar_todas(app);
             }
         });
+}
+
+#[cfg(test)]
+mod pruebas_carpetas {
+    use super::*;
+
+    struct Prueba {
+        _tmp: PathBuf,
+        exe: PathBuf,
+        datos: PathBuf,
+        config: PathBuf,
+    }
+
+    fn prueba(nombre: &str) -> Prueba {
+        let tmp = std::env::temp_dir().join(format!("tuna-dlp-carpetas-{nombre}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let app = tmp.join("app");
+        fs::create_dir_all(&app).unwrap();
+        Prueba { exe: app.join("tuna-dlp.exe"), datos: tmp.join("local"), config: tmp.join("roaming"), _tmp: tmp }
+    }
+
+    fn elegir(p: &Prueba) -> Carpetas {
+        elegir_carpetas(Some(&p.exe), p.datos.clone(), p.config.clone())
+    }
+
+    #[test]
+    fn instalada_usa_appdata() {
+        let p = prueba("instalada");
+        fs::write(p.exe.with_file_name("uninstall.exe"), b"").unwrap();
+        let c = elegir(&p);
+        assert_eq!((c.datos, c.config, c.propia), (p.datos.clone(), p.config.clone(), false));
+        assert!(!p.exe.with_file_name(CARPETA_PORTABLE).exists());
+    }
+
+    #[test]
+    fn portable_nueva_usa_su_carpeta() {
+        let p = prueba("nueva");
+        // yt-dlp ya sacado en AppData no cuenta como datos del usuario.
+        fs::create_dir_all(p.datos.join("bin")).unwrap();
+        let c = elegir(&p);
+        let propia = p.exe.with_file_name(CARPETA_PORTABLE);
+        assert_eq!((c.datos, c.config, c.propia), (propia.clone(), propia.clone(), true));
+        assert!(propia.is_dir());
+        assert_eq!(fs::read_dir(&propia).unwrap().count(), 0, "sin restos de la prueba de escritura");
+    }
+
+    #[test]
+    fn portable_con_datos_de_antes_sigue_en_appdata() {
+        for (dir, nombre) in [("roaming", "ajustes.json"), ("local", "historial.json"), ("local", "descargados.txt")] {
+            let p = prueba(&format!("antes-{nombre}"));
+            let base = if dir == "roaming" { &p.config } else { &p.datos };
+            fs::create_dir_all(base).unwrap();
+            fs::write(base.join(nombre), b"{}").unwrap();
+            let c = elegir(&p);
+            assert!(!c.propia, "{nombre}");
+            assert!(!p.exe.with_file_name(CARPETA_PORTABLE).exists());
+        }
+        let p = prueba("antes-suscripciones");
+        fs::create_dir_all(p.datos.join("suscripciones")).unwrap();
+        assert!(!elegir(&p).propia);
+    }
+
+    #[test]
+    fn portable_con_su_carpeta_llena_gana_a_appdata() {
+        let p = prueba("llena");
+        fs::create_dir_all(&p.config).unwrap();
+        fs::write(p.config.join("ajustes.json"), b"{}").unwrap();
+        let propia = p.exe.with_file_name(CARPETA_PORTABLE);
+        fs::create_dir_all(&propia).unwrap();
+        fs::write(propia.join("ajustes.json"), b"{}").unwrap();
+        let c = elegir(&p);
+        assert!(c.propia);
+        assert_eq!(c.config, propia);
+    }
+
+    #[test]
+    fn sin_exe_usa_appdata() {
+        let p = prueba("sin-exe");
+        let c = elegir_carpetas(None, p.datos.clone(), p.config.clone());
+        assert!(!c.propia);
+    }
 }

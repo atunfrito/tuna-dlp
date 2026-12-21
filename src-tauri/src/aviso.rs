@@ -3,7 +3,7 @@
 //! ventanita sin bordes abajo a la derecha que no roba el foco.
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager};
 
 use crate::{err, script_inicio};
 
@@ -25,7 +25,7 @@ pub async fn aviso(app: AppHandle, datos: Value) -> Result<(), String> {
 
     let tema = datos["tema"].clone();
     let inicio = json!({ "ajustes": { "tema": tema }, "rutas": {}, "aviso": datos });
-    WebviewWindowBuilder::new(&app, "aviso", WebviewUrl::default())
+    crate::nueva_ventana(&app, "aviso")
         .title("tuna-dlp")
         .inner_size(ANCHO, ALTO)
         .position(x, y)

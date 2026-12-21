@@ -48,8 +48,8 @@ function bombear() {
 }
 
 // formato: lo que se ha bajado de verdad ("mp4 240p"), que puede no ser lo pedido.
-function terminar(d, { ok, ruta = null, tamano = null, formato = null, error = "" }) {
-  Object.assign(d, { estado: ok ? "done" : "err", ruta, tamano, error });
+function terminar(d, { ok, ruta = null, tamano = null, formato = null, error = "", sin_subs = false }) {
+  Object.assign(d, { estado: ok ? "done" : "err", ruta, tamano, error, sinSubs: sin_subs });
   if (formato) d.que = formato;
   if (ok && ajustes.abrirAlTerminar) abrir(d);
   if (ok) descargaHecha(d);

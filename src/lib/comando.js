@@ -34,7 +34,7 @@ export function argumentos(o, ajustes, rutas, seleccion = null) {
     a.push("-x", "--audio-format", o.afmt, "--audio-quality", o.abr === "best" ? "0" : o.abr + "K");
   } else if (o.mode === "subs") {
     // Con los dos, yt-dlp prefiere los del autor y tira de los automáticos si no hay.
-    a.push("--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", o.langs);
+    a.push("--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", o.langs, "--sleep-subtitles", "1");
   } else {
     const sort = [];
     if (o.quality !== "best") sort.push("res:" + o.quality);
@@ -47,7 +47,11 @@ export function argumentos(o, ajustes, rutas, seleccion = null) {
   if (o.meta) a.push("--embed-metadata");
   if (o.chapters && o.mode !== "subs") a.push("--embed-chapters");
   if (o.sponsor) a.push("--sponsorblock-remove", "sponsor,selfpromo");
-  if (o.subs && o.mode === "video") a.push("--embed-subs", "--write-auto-subs", "--sub-langs", o.langs);
+  // Si YouTube corta los subtítulos (429), el vídeo se baja igual: --ignore-errors
+  // los deja en aviso (un error de verdad sigue fallando) y se espera entre peticiones.
+  if (o.subs && o.mode === "video") {
+    a.push("--embed-subs", "--write-auto-subs", "--sub-langs", o.langs, "--sleep-subtitles", "1", "--ignore-errors");
+  }
   a.push(o.playlist ? "--yes-playlist" : "--no-playlist");
   if (o.playlist && seleccion) a.push("-I", seleccion);
   if (ajustes.archivo) a.push("--download-archive", rutas.archivo);

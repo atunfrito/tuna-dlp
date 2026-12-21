@@ -19,6 +19,7 @@ const SUELTAS: &[&str] = &[
     "--yes-playlist",
     "--no-playlist",
     "--windows-filenames",
+    "--ignore-errors",
 ];
 
 /// Opciones que llevan un valor detrás.
@@ -26,6 +27,7 @@ const CON_VALOR: &[&str] = &[
     "--audio-format",
     "--audio-quality",
     "--sub-langs",
+    "--sleep-subtitles",
     "-f",
     "-S",
     "--merge-output-format",
@@ -72,6 +74,7 @@ pub fn validar(args: &[String], datos: &Path) -> Result<(), String> {
                 p.is_absolute() && p.starts_with(datos) && !p.components().any(|c| c == Component::ParentDir)
             }
             "-o" => plantilla_valida(valor),
+            "--sleep-subtitles" => valor.parse::<f64>().is_ok_and(|n| (0.0..=60.0).contains(&n)),
             _ => true,
         };
         if !bien {
@@ -103,8 +106,10 @@ mod pruebas {
         assert!(validar(&video, Path::new(DATOS)).is_ok());
         let audio = v(&["-x", "--audio-format", "mp3", "--audio-quality", "0", "--yes-playlist", "-I", "1:3,5", "-P", "D:\\m", "-o", "%(uploader)s/%(title)s.%(ext)s"]);
         assert!(validar(&audio, Path::new(DATOS)).is_ok());
-        let subs = v(&["--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", "es,en", "--no-playlist", "-P", "D:\\s", "-o", "%(title)s.%(ext)s"]);
+        let subs = v(&["--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", "es,en", "--sleep-subtitles", "1", "--no-playlist", "-P", "D:\\s", "-o", "%(title)s.%(ext)s"]);
         assert!(validar(&subs, Path::new(DATOS)).is_ok());
+        let con_subs = v(&["-f", "bv*+ba/b", "--embed-subs", "--write-auto-subs", "--sub-langs", "es,en", "--sleep-subtitles", "1", "--ignore-errors", "--no-playlist", "-P", "D:\\v", "-o", "%(title)s.%(ext)s"]);
+        assert!(validar(&con_subs, Path::new(DATOS)).is_ok());
     }
 
     #[test]
@@ -124,5 +129,7 @@ mod pruebas {
         assert!(validar(&v(&["--download-archive", r"C:\Users\x\AppData\Local\es.atunfrito.tunadlp\..\..\otro.txt"]), d).is_err());
         assert!(validar(&v(&["--cookies-from-browser", "firefox:../../perfil"]), d).is_err());
         assert!(validar(&v(&["-P"]), d).is_err());
+        assert!(validar(&v(&["--sleep-subtitles", "x"]), d).is_err());
+        assert!(validar(&v(&["--sleep-subtitles", "9999"]), d).is_err());
     }
 }

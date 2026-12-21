@@ -92,7 +92,9 @@ yt-dlp and ffmpeg are **bundled inside the .exe**, so there's nothing else to in
 2. Download `tuna-dlp_x.y.z_x64-setup.exe` and run it. It installs for your user only, no admin rights needed.
 
 There's also a portable version, `tuna-dlp_x.y.z_x64-portable.zip`: unzip it and run
-`tuna-dlp.exe`, no install needed (settings are still stored in your user profile).
+`tuna-dlp.exe`, no install needed. It keeps everything (settings, history, yt-dlp and ffmpeg)
+in a `tuna-dlp-data` folder next to the `.exe`, so you can carry it on a USB drive. If you
+already had data from an older version in AppData, it keeps using that.
 
 > **Windows SmartScreen:** the app isn't code-signed (certificates cost money), so
 > Windows may show *"Windows protected your PC"* the first time. Click
